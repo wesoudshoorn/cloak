@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo">
+        <span class="logo-icon">🫣</span>
+        <span class="logo-text">Cloak</span>
+        <span class="ai-badge" id="ai-badge">AI</span>
+      </div>
+      <button class="icon-btn" id="settings-btn" title="Settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </header>
+
+    <!-- Status message -->
+    <div id="status" class="status"></div>
+
+    <!-- Main view -->
+    <main id="main-view" class="main">
+      <!-- What to cloak - compact 3-column grid -->
+      <div class="section">
+        <div class="section-header">What to cloak</div>
+        <div class="checkbox-grid-3">
+          <label class="cb"><input type="checkbox" id="cloak-names" checked><span>Names</span></label>
+          <label class="cb"><input type="checkbox" id="cloak-companies" checked><span>Companies</span></label>
+          <label class="cb"><input type="checkbox" id="cloak-emails" checked><span>Emails</span></label>
+          <label class="cb"><input type="checkbox" id="cloak-phones" checked><span>Phones</span></label>
+          <label class="cb"><input type="checkbox" id="cloak-usernames" checked><span>Usernames</span></label>
+          <label class="cb"><input type="checkbox" id="cloak-addresses" checked><span>Addresses</span></label>
+          <label class="cb"><input type="checkbox" id="cloak-financial" checked><span>Financial</span></label>
+          <label class="cb"><input type="checkbox" id="cloak-ids" checked><span>IDs/SSN</span></label>
+          <label class="cb"><input type="checkbox" id="cloak-dates" checked><span>Dates</span></label>
+        </div>
+      </div>
+
+      <!-- How to cloak - inline buttons -->
+      <div class="section">
+        <div class="section-header">Style</div>
+        <div class="method-row">
+          <button class="method-btn selected" data-mode="fake">Fake</button>
+          <button class="method-btn" data-mode="blur">Blur</button>
+          <button class="method-btn" data-mode="redact">Redact</button>
+          <button class="method-btn" data-mode="blocks">Blocks</button>
+        </div>
+      </div>
+
+      <!-- Scope + Action -->
+      <div class="action-row">
+        <div class="scope-toggle">
+          <button class="scope-btn active" data-scope="viewport">Visible</button>
+          <button class="scope-btn" data-scope="full">Full page</button>
+        </div>
+        <button id="cloak-btn" class="btn-primary">Cloak</button>
+      </div>
+    </main>
+
+    <!-- Results view -->
+    <div id="results-view" class="results hidden">
+      <!-- Summary bar -->
+      <div class="summary-bar">
+        <span class="summary-count"><span id="total-count">0</span> cloaked</span>
+        <span class="summary-stats">
+          <span class="summary-time" id="duration-text"></span>
+          <span class="summary-cost" id="cost-text"></span>
+        </span>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab active" data-tab="controls">Controls</button>
+        <button class="tab" data-tab="changes">Changes</button>
+      </div>
+
+      <!-- Controls tab -->
+      <div class="tab-content active" id="tab-controls">
+        <!-- Style switcher -->
+        <div class="section-mini">
+          <div class="section-label">Style</div>
+          <div class="method-row">
+            <button class="method-btn selected" data-mode="fake">Fake</button>
+            <button class="method-btn" data-mode="blur">Blur</button>
+            <button class="method-btn" data-mode="redact">Redact</button>
+            <button class="method-btn" data-mode="blocks">Blocks</button>
+          </div>
+        </div>
+
+        <!-- Category toggles -->
+        <div class="section-mini">
+          <div class="section-label">Categories</div>
+          <div class="category-chips" id="category-chips">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Highlight toggle -->
+        <label class="highlight-row">
+          <input type="checkbox" id="highlight-toggle">
+          <span>Highlight cloaked items</span>
+        </label>
+      </div>
+
+      <!-- Changes tab -->
+      <div class="tab-content" id="tab-changes">
+        <div id="changes-log" class="changes-log"></div>
+      </div>
+
+      <!-- Actions -->
+      <div class="results-footer">
+        <button id="uncloak-btn" class="btn-secondary">Reveal & reload</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,262 @@
+/* Cloak - Obfuscation Styles */
+
+/* ============================================
+   OBFUSCATION MODES
+   ============================================ */
+
+/* 1. BLUR - Gaussian blur effect */
+.cloak-blur {
+  filter: blur(4px);
+  user-select: none;
+  transition: filter 0.2s ease;
+}
+.cloak-blur:hover {
+  filter: blur(2px);
+}
+
+/* 2. REDACT - Black boxes like classified docs */
+.cloak-redact {
+  background-color: #000;
+  color: transparent;
+  user-select: none;
+  border-radius: 2px;
+  padding: 0 2px;
+}
+
+/* 3. PIXELATE - Pixelated/mosaic effect */
+.cloak-pixelate {
+  font-family: 'Cloak Pixel', monospace;
+  letter-spacing: 1px;
+  filter: contrast(1.5);
+  image-rendering: pixelated;
+  font-size: 0.9em;
+  user-select: none;
+}
+
+/* 4. SKELETON - Loading placeholder bars */
+.cloak-skeleton {
+  background: linear-gradient(90deg, #e0e0e0 25%, #f0f0f0 50%, #e0e0e0 75%);
+  background-size: 200% 100%;
+  animation: cloak-shimmer 1.5s infinite;
+  color: transparent;
+  border-radius: 4px;
+  user-select: none;
+}
+@keyframes cloak-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Dark mode skeleton */
+@media (prefers-color-scheme: dark) {
+  .cloak-skeleton {
+    background: linear-gradient(90deg, #333 25%, #444 50%, #333 75%);
+    background-size: 200% 100%;
+  }
+}
+
+/* 5. NOISE - Static/noise overlay */
+.cloak-noise {
+  position: relative;
+  color: transparent;
+  user-select: none;
+}
+.cloak-noise::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23noise)'/%3E%3C/svg%3E");
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+/* 6. GLITCH - Cyberpunk glitch effect */
+.cloak-glitch {
+  position: relative;
+  animation: cloak-glitch-anim 0.3s infinite;
+  user-select: none;
+}
+@keyframes cloak-glitch-anim {
+  0% { text-shadow: 2px 0 #ff00ff, -2px 0 #00ffff; }
+  25% { text-shadow: -2px 0 #ff00ff, 2px 0 #00ffff; }
+  50% { text-shadow: 2px 0 #00ffff, -2px 0 #ff00ff; }
+  75% { text-shadow: -2px 0 #00ffff, 2px 0 #ff00ff; }
+  100% { text-shadow: 2px 0 #ff00ff, -2px 0 #00ffff; }
+}
+
+/* 7. INVISIBLE - Transparent but keeps spacing */
+.cloak-invisible {
+  color: transparent;
+  user-select: none;
+}
+
+/* 8. HIGHLIGHT - Just highlight for review (doesn't hide) */
+.cloak-highlight {
+  background: linear-gradient(120deg, #ffeaa7 0%, #fdcb6e 100%);
+  border-radius: 2px;
+  padding: 0 2px;
+}
+.cloak-highlight[data-cloak-type="name"] { background: linear-gradient(120deg, #a29bfe 0%, #6c5ce7 100%); color: white; }
+.cloak-highlight[data-cloak-type="email"] { background: linear-gradient(120deg, #74b9ff 0%, #0984e3 100%); color: white; }
+.cloak-highlight[data-cloak-type="phone"] { background: linear-gradient(120deg, #55efc4 0%, #00b894 100%); }
+.cloak-highlight[data-cloak-type="company"] { background: linear-gradient(120deg, #fd79a8 0%, #e84393 100%); color: white; }
+
+/* 9. BLOCKS - Unicode block characters (applied via JS) */
+/* No CSS needed - done via text replacement */
+
+/* 10. MASK - Mask with asterisks pattern */
+/* No CSS needed - done via text replacement */
+
+/* 11. INITIALS - Show only initials */
+/* No CSS needed - done via text replacement */
+
+/* ============================================
+   UTILITY CLASSES
+   ============================================ */
+
+/* Common properties for all cloak spans */
+[class^="cloak-"] {
+  display: inline;
+}
+
+/* Type indicator badges (optional) */
+.cloak-badge::before {
+  content: attr(data-cloak-type);
+  font-size: 9px;
+  background: rgba(0,0,0,0.6);
+  color: white;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin-right: 4px;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+/* ============================================
+   PAGE INDICATOR
+   ============================================ */
+
+body.cloak-active::after {
+  content: '🫣 Cloaked';
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 999999;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+/* Mode-specific indicators */
+body.cloak-active[data-cloak-mode="fake"]::after { content: '🎭 Cloaked (Fake Data)'; }
+body.cloak-active[data-cloak-mode="blur"]::after { content: '🌫️ Cloaked (Blur)'; }
+body.cloak-active[data-cloak-mode="redact"]::after { content: '█ Cloaked (Redacted)'; }
+body.cloak-active[data-cloak-mode="pixelate"]::after { content: '🔲 Cloaked (Pixelate)'; }
+body.cloak-active[data-cloak-mode="skeleton"]::after { content: '💀 Cloaked (Skeleton)'; }
+body.cloak-active[data-cloak-mode="glitch"]::after { content: '⚡ Cloaked (Glitch)'; }
+body.cloak-active[data-cloak-mode="highlight"]::after { content: '🔍 Review Mode'; background: linear-gradient(135deg, #f39c12 0%, #e74c3c 100%); }
+
+/* ============================================
+   HIGHLIGHT OVERLAY (Post-cloak review)
+   Shows where cloaked items are with colored background
+   ============================================ */
+
+body.cloak-show-highlights [data-cloak-replaced],
+body.cloak-show-highlights [data-cloak-type],
+body.cloak-show-highlights .cloak-fake,
+body.cloak-show-highlights .cloak-replaced {
+  position: relative;
+  background: rgba(139, 92, 246, 0.25) !important;
+  border: 2px solid rgba(139, 92, 246, 0.7);
+  border-radius: 4px;
+  padding: 1px 3px;
+  margin: 0 1px;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3), 0 0 0 1px rgba(139, 92, 246, 0.1);
+}
+
+/* Type-specific highlight colors */
+body.cloak-show-highlights [data-cloak-type="name"],
+body.cloak-show-highlights [data-cloak-type="firstName"] {
+  background: rgba(139, 92, 246, 0.25) !important;
+  border-color: rgba(139, 92, 246, 0.7);
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3);
+}
+
+body.cloak-show-highlights [data-cloak-type="email"] {
+  background: rgba(59, 130, 246, 0.25) !important;
+  border-color: rgba(59, 130, 246, 0.7);
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+}
+
+body.cloak-show-highlights [data-cloak-type="phone"] {
+  background: rgba(34, 197, 94, 0.25) !important;
+  border-color: rgba(34, 197, 94, 0.7);
+  box-shadow: 0 2px 8px rgba(34, 197, 94, 0.3);
+}
+
+body.cloak-show-highlights [data-cloak-type="username"],
+body.cloak-show-highlights [data-cloak-type="gitUsername"] {
+  background: rgba(249, 115, 22, 0.25) !important;
+  border-color: rgba(249, 115, 22, 0.7);
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.3);
+}
+
+body.cloak-show-highlights [data-cloak-type="company"] {
+  background: rgba(236, 72, 153, 0.25) !important;
+  border-color: rgba(236, 72, 153, 0.7);
+  box-shadow: 0 2px 8px rgba(236, 72, 153, 0.3);
+}
+
+body.cloak-show-highlights [data-cloak-type="address"],
+body.cloak-show-highlights [data-cloak-type="place"] {
+  background: rgba(234, 179, 8, 0.25) !important;
+  border-color: rgba(234, 179, 8, 0.7);
+  box-shadow: 0 2px 8px rgba(234, 179, 8, 0.3);
+}
+
+body.cloak-show-highlights [data-cloak-type="ssn"],
+body.cloak-show-highlights [data-cloak-type="creditCard"],
+body.cloak-show-highlights [data-cloak-type="ipAddress"] {
+  background: rgba(239, 68, 68, 0.25) !important;
+  border-color: rgba(239, 68, 68, 0.7);
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
+}
+
+/* Pulse animation when highlights are first enabled */
+@keyframes cloak-highlight-pulse {
+  0% { outline-width: 2px; }
+  50% { outline-width: 4px; }
+  100% { outline-width: 2px; }
+}
+
+body.cloak-show-highlights [data-cloak-replaced],
+body.cloak-show-highlights .cloak-replaced {
+  animation: cloak-highlight-pulse 0.5s ease-out;
+}
+
+/* ============================================
+   CATEGORY TOGGLE (show/hide by type)
+   ============================================ */
+
+/* When a category is hidden, show original text with strikethrough indicator */
+.cloak-hidden {
+  text-decoration: none !important;
+  background: transparent !important;
+  outline: none !important;
+  filter: none !important;
+  color: inherit !important;
+}
+
+/* Subtle indicator that this was originally cloaked */
+.cloak-hidden::after {
+  content: '';
+}

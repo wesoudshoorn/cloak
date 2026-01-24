@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Cloak Options</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Cloak Options</h1>
+
+    <section class="highlight-section">
+      <h2>AI Detection (Gemini)</h2>
+      <p class="section-desc">Enter your Gemini API key for AI-powered PII detection. Without an API key, basic regex patterns will be used.</p>
+
+      <div class="option-row">
+        <label for="api-key">API Key:</label>
+        <div class="api-key-input">
+          <input type="password" id="api-key" placeholder="Enter your Gemini API key">
+          <button id="toggle-key" class="small-btn" title="Show/hide key">Show</button>
+        </div>
+      </div>
+
+      <div class="api-status" id="api-status">
+        <span class="status-dot"></span>
+        <span class="status-text">No API key configured</span>
+      </div>
+
+      <p class="help-text">
+        Get your free API key from <a href="https://makersuite.google.com/app/apikey" target="_blank">Google AI Studio</a>
+      </p>
+    </section>
+
+    <section>
+      <h2>Defaults</h2>
+
+      <div class="option-row">
+        <label for="default-mode">Default mode:</label>
+        <select id="default-mode">
+          <option value="fake">Fake Data</option>
+          <option value="blur">Blur</option>
+          <option value="redact">Redact</option>
+          <option value="scramble">Scramble</option>
+        </select>
+      </div>
+
+      <div class="option-row">
+        <label for="default-scope">Default scope:</label>
+        <select id="default-scope">
+          <option value="viewport">Visible area only</option>
+          <option value="full">Entire page</option>
+        </select>
+      </div>
+    </section>
+
+    <section>
+      <h2>Data Types</h2>
+      <p class="section-desc">Choose which types of data to detect and cloak.</p>
+
+      <div class="checkbox-group">
+        <label>
+          <input type="checkbox" id="detect-names" checked>
+          Names (using NLP)
+        </label>
+        <label>
+          <input type="checkbox" id="detect-emails" checked>
+          Email addresses
+        </label>
+        <label>
+          <input type="checkbox" id="detect-phones" checked>
+          Phone numbers
+        </label>
+        <label>
+          <input type="checkbox" id="detect-ssn" checked>
+          Social Security Numbers
+        </label>
+        <label>
+          <input type="checkbox" id="detect-cc" checked>
+          Credit card numbers
+        </label>
+        <label>
+          <input type="checkbox" id="detect-ip" checked>
+          IP addresses
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Appearance</h2>
+
+      <div class="option-row">
+        <label>
+          <input type="checkbox" id="show-indicator" checked>
+          Show "Cloaked" indicator badge
+        </label>
+      </div>
+    </section>
+
+    <div class="save-status" id="save-status"></div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>
