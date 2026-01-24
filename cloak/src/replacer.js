@@ -235,7 +235,8 @@ const CloakReplacer = (function() {
     MODES: MODES,
 
     // Main replacement function (async for LLM)
-    async replaceAll(mode = 'fake', viewportOnly = false, typesToCloak = null) {
+    // onProgress: optional callback for progress updates { currentBatch, totalBatches, processed, total }
+    async replaceAll(mode = 'fake', viewportOnly = false, typesToCloak = null, onProgress = null) {
       changesLog = []; // Reset log
 
       // Clear cache for fresh results
@@ -296,78 +297,96 @@ const CloakReplacer = (function() {
 
       console.log(`Cloak: Deduplicated ${texts.length} → ${uniqueTexts.length} unique texts (${Math.round((1 - uniqueTexts.length / texts.length) * 100)}% reduction)`);
 
-      // Use batch detection on UNIQUE texts only
-      let uniqueFindings;
-      if (CloakDetector.detectPIIBatch) {
-        // ONE API call for unique texts - much faster!
-        uniqueFindings = await CloakDetector.detectPIIBatch(uniqueTexts);
-      } else {
-        // Fallback to individual calls
-        uniqueFindings = await Promise.all(uniqueTexts.map(t => CloakDetector.detectPII(t)));
-      }
+      // Track which nodes we've already processed (to avoid double-processing)
+      const processedNodes = new Set();
 
-      // Map findings back to all original indices
-      const allFindings = new Array(texts.length).fill(null).map(() => []);
-      for (let i = 0; i < uniqueTexts.length; i++) {
-        const text = uniqueTexts[i];
-        const findings = uniqueFindings[i] || [];
-        const indices = textToIndices.get(text);
-        for (const idx of indices) {
-          // Deep copy findings for each instance
-          allFindings[idx] = findings.map(f => ({ ...f }));
-        }
-      }
+      // Helper to apply findings to a textNode
+      const applyToNode = (nodeIndex, findings) => {
+        if (processedNodes.has(nodeIndex)) return false;
+        const node = textNodes[nodeIndex];
+        if (!node || !node.parentNode) return false;
 
-      // Log what we got
-      const totalFindings = allFindings.reduce((sum, f) => sum + (f ? f.length : 0), 0);
-      console.log(`Cloak: Detection complete. Total findings: ${totalFindings}`);
-
-      // Apply replacements
-      for (let i = 0; i < textNodes.length; i++) {
-        const node = textNodes[i];
-        let findings = allFindings[i];
-
-        // Filter findings by allowed types
-        if (findings && findings.length > 0 && allowedTypes) {
-          const beforeFilter = findings.length;
+        // Filter by allowed types
+        if (allowedTypes) {
           findings = findings.filter(f => allowedTypes.has(f.type));
-          if (beforeFilter > findings.length) {
-            console.log(`Cloak: Filtered out ${beforeFilter - findings.length} findings by type`);
+        }
+
+        if (!findings || findings.length === 0) return false;
+
+        // Update stats and log
+        for (const f of findings) {
+          if (stats.hasOwnProperty(f.type)) {
+            stats[f.type]++;
+          }
+          const replacement = mode === 'fake' ? getFakeReplacement(f.type, f.text) : null;
+          changesLog.push({
+            type: f.type,
+            original: f.text,
+            replacement: replacement,
+            mode: mode
+          });
+        }
+
+        // Apply mode
+        let success;
+        if (isCSSMode) {
+          success = applyCSSMode(node, findings, mode);
+        } else {
+          success = replaceTextInNode(node, findings, mode);
+        }
+
+        if (success) {
+          processedNodes.add(nodeIndex);
+          replacedCount++;
+        }
+        return success;
+      };
+
+      // Batch callback for progressive DOM updates
+      const onBatchComplete = (progress) => {
+        const { batchResults, currentBatch, totalBatches, processed, total } = progress;
+
+        // Apply findings from this batch immediately
+        for (const [uniqueIdx, findings] of Object.entries(batchResults)) {
+          if (!findings || findings.length === 0) continue;
+          const text = uniqueTexts[parseInt(uniqueIdx)];
+          const nodeIndices = textToIndices.get(text) || [];
+
+          for (const nodeIdx of nodeIndices) {
+            // Deep copy findings for each instance
+            applyToNode(nodeIdx, findings.map(f => ({ ...f })));
           }
         }
 
-        if (findings && findings.length > 0) {
-          console.log(`Cloak: Applying ${findings.length} replacements to node:`, node.textContent.substring(0, 50));
-          // Update stats and log
-          for (const f of findings) {
-            if (stats.hasOwnProperty(f.type)) {
-              stats[f.type]++;
-            }
-            // Log the change
-            const replacement = mode === 'fake' ? getFakeReplacement(f.type, f.text) : null;
-            changesLog.push({
-              type: f.type,
-              original: f.text,
-              replacement: replacement,
-              mode: mode
-            });
-          }
+        // Report progress to caller
+        if (onProgress) {
+          onProgress({ currentBatch, totalBatches, processed, total });
+        }
+      };
 
-          // Apply mode
-          let success;
-          if (isCSSMode) {
-            success = applyCSSMode(node, findings, mode);
-          } else {
-            success = replaceTextInNode(node, findings, mode);
+      // Use batch detection with progressive callback
+      if (CloakDetector.detectPIIBatch) {
+        await CloakDetector.detectPIIBatch(uniqueTexts, { onBatchComplete });
+      } else {
+        // Fallback: no progressive updates
+        const uniqueFindings = await Promise.all(uniqueTexts.map(t => CloakDetector.detectPII(t)));
+        for (let i = 0; i < uniqueTexts.length; i++) {
+          const text = uniqueTexts[i];
+          const findings = uniqueFindings[i] || [];
+          const nodeIndices = textToIndices.get(text) || [];
+          for (const nodeIdx of nodeIndices) {
+            applyToNode(nodeIdx, findings.map(f => ({ ...f })));
           }
-
-          if (success) replacedCount++;
+        }
+        if (onProgress) {
+          onProgress({ currentBatch: 1, totalBatches: 1, processed: uniqueTexts.length, total: uniqueTexts.length });
         }
       }
 
       // Set body attribute for mode-specific indicator
       document.body.dataset.cloakMode = mode;
 
+      console.log(`Cloak: Detection complete. Replaced ${replacedCount} nodes.`);
       return { replacedCount, stats, log: changesLog };
     },
 

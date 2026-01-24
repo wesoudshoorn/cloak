@@ -10,6 +10,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const statusEl = document.getElementById('status');
   const mainView = document.getElementById('main-view');
   const resultsView = document.getElementById('results-view');
+  const progressView = document.getElementById('progress-view');
+  const progressBar = document.getElementById('progress-bar');
+  const progressTimer = document.getElementById('progress-timer');
+  const progressDetail = document.getElementById('progress-detail');
   const totalCount = document.getElementById('total-count');
   const durationText = document.getElementById('duration-text');
   const costText = document.getElementById('cost-text');
@@ -31,6 +35,43 @@ document.addEventListener('DOMContentLoaded', async () => {
   let currentMode = 'fake';
   let currentLog = [];
   let cloakStartTime = 0;
+  let timerInterval = null;
+
+  // Listen for progress updates from content script
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message.action === 'cloakProgress') {
+      updateProgress(message);
+    }
+  });
+
+  function showProgress() {
+    mainView.classList.add('hidden');
+    resultsView.classList.add('hidden');
+    progressView.classList.remove('hidden');
+    progressBar.style.width = '0%';
+    progressDetail.textContent = 'Analyzing text...';
+    cloakStartTime = performance.now();
+
+    // Start timer
+    timerInterval = setInterval(() => {
+      const elapsed = (performance.now() - cloakStartTime) / 1000;
+      progressTimer.textContent = `${elapsed.toFixed(1)}s`;
+    }, 100);
+  }
+
+  function hideProgress() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    progressView.classList.add('hidden');
+  }
+
+  function updateProgress({ currentBatch, totalBatches, processed, total }) {
+    const percent = totalBatches > 0 ? (currentBatch / totalBatches) * 100 : 0;
+    progressBar.style.width = `${percent}%`;
+    progressDetail.textContent = `Batch ${currentBatch}/${totalBatches} (${processed}/${total} texts)`;
+  }
 
   // Check if AI is enabled
   const { geminiApiKey } = await chrome.storage.sync.get(['geminiApiKey']);
@@ -174,7 +215,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     cloakBtn.classList.add('loading');
     cloakBtn.textContent = '...';
-    cloakStartTime = performance.now();
+    showProgress();
 
     try {
       const response = await chrome.tabs.sendMessage(tab.id, {
@@ -186,6 +227,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const duration = Math.round(performance.now() - cloakStartTime);
 
+      hideProgress();
       if (response.success) {
         currentLog = response.log || [];
         // Fetch usage stats after cloaking
@@ -199,10 +241,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         showResults(duration, usageStats);
       } else {
+        mainView.classList.remove('hidden');
         showStatus(response.message || 'Failed', 'error');
         resetButton();
       }
     } catch (error) {
+      hideProgress();
+      mainView.classList.remove('hidden');
       showStatus('Reload page and try again', 'error');
       resetButton();
     }

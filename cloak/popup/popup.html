@@ -24,6 +24,18 @@
     <!-- Status message -->
     <div id="status" class="status"></div>
 
+    <!-- Progress view (shown during cloaking) -->
+    <div id="progress-view" class="progress-view hidden">
+      <div class="progress-header">
+        <span class="progress-title">Cloaking...</span>
+        <span class="progress-timer" id="progress-timer">0.0s</span>
+      </div>
+      <div class="progress-bar-container">
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+      <div class="progress-detail" id="progress-detail">Analyzing text...</div>
+    </div>
+
     <!-- Main view -->
     <main id="main-view" class="main">
       <!-- What to cloak - compact 3-column grid -->

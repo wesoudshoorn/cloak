@@ -407,13 +407,23 @@ Example: "Contact John Smith at john@test.com"
     },
 
     // Batch detection - process multiple texts efficiently
-    async detectPIIBatch(texts) {
+    // options.onBatchComplete: callback for progress updates
+    async detectPIIBatch(texts, options = {}) {
+      const { onBatchComplete } = options;
       console.log(`Cloak: detectPIIBatch called with ${texts.length} texts`);
       await loadApiKey();
 
       if (!apiKey) {
         console.log('Cloak: No API key, using local detection');
-        return texts.map(t => deduplicateOverlaps(detectLocal(t)));
+        const localResults = texts.map(t => deduplicateOverlaps(detectLocal(t)));
+        if (onBatchComplete) {
+          const batchResults = {};
+          for (let i = 0; i < texts.length; i++) {
+            batchResults[i] = localResults[i];
+          }
+          onBatchComplete({ currentBatch: 1, totalBatches: 1, processed: texts.length, total: texts.length, batchResults });
+        }
+        return localResults;
       }
       console.log('Cloak: API key loaded, proceeding with LLM detection');
 
@@ -444,6 +454,9 @@ Example: "Contact John Smith at john@test.com"
 
       if (textsToProcess.length === 0) {
         console.log('Cloak: No texts passed pre-filter. Sample skipped texts:', texts.slice(0, 5));
+        if (onBatchComplete) {
+          onBatchComplete({ currentBatch: 1, totalBatches: 1, processed: 0, total: 0, batchResults: {} });
+        }
         return results;
       }
 
@@ -457,9 +470,13 @@ Example: "Contact John Smith at john@test.com"
         batches.push(textsToProcess.slice(i, i + BATCH_SIZE));
       }
 
-      console.log(`Cloak: Split into ${batches.length} batch(es)`);
+      const totalBatches = batches.length;
+      console.log(`Cloak: Split into ${totalBatches} batch(es)`);
 
-      for (const batch of batches) {
+      for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+        const batch = batches[batchIndex];
+        const batchResults = {};
+
         try {
           // Combine texts into one blob separated by newlines
           const combinedText = batch.map(item => item.text).join('\n');
@@ -506,6 +523,13 @@ Example: "Contact John Smith at john@test.com"
                   };
 
                   results[item.index].push(positionedFinding);
+
+                  // Track for batch callback
+                  if (!batchResults[item.index]) {
+                    batchResults[item.index] = [];
+                  }
+                  batchResults[item.index].push(positionedFinding);
+
                   matched = true;
                   console.log(`Cloak: Matched "${searchText}" in text "${text.substring(0, 30)}..." at position ${idx}`);
                 }
@@ -520,6 +544,17 @@ Example: "Contact John Smith at john@test.com"
           }
         } catch (e) {
           console.error('Cloak: Batch processing error', e);
+        }
+
+        // Report progress after each batch
+        if (onBatchComplete) {
+          onBatchComplete({
+            currentBatch: batchIndex + 1,
+            totalBatches: totalBatches,
+            processed: Math.min((batchIndex + 1) * BATCH_SIZE, textsToProcess.length),
+            total: textsToProcess.length,
+            batchResults
+          });
         }
       }
 

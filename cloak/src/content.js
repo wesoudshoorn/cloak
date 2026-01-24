@@ -52,7 +52,15 @@
     }
 
     try {
-      const result = await CloakReplacer.replaceAll(mode, viewportOnly, typesToCloak);
+      // Progress callback - sends updates to popup
+      const onProgress = (progress) => {
+        chrome.runtime.sendMessage({
+          action: 'cloakProgress',
+          ...progress
+        }).catch(() => {}); // Ignore if popup closed
+      };
+
+      const result = await CloakReplacer.replaceAll(mode, viewportOnly, typesToCloak, onProgress);
       isCloaked = true;
 
       // Add indicator class to body
