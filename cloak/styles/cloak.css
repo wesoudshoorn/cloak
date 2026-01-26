@@ -107,6 +107,15 @@
 /* 9. BLOCKS - Unicode block characters (applied via JS) */
 /* No CSS needed - done via text replacement */
 
+/* Custom/selected cloaked items - always visible with indicator */
+.cloak-replaced[data-cloak-type="custom"],
+.cloak-replaced[data-cloak-type="selected"] {
+  background: rgba(0, 0, 0, 0.1);
+  border: 1px dashed rgba(0, 0, 0, 0.3);
+  border-radius: 3px;
+  padding: 1px 3px;
+}
+
 /* 10. MASK - Mask with asterisks pattern */
 /* No CSS needed - done via text replacement */
 
@@ -140,30 +149,30 @@
    ============================================ */
 
 body.cloak-active::after {
-  content: '🫣 Cloaked';
+  content: 'Cloaked';
   position: fixed;
   bottom: 16px;
   right: 16px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: #000;
   color: white;
   padding: 8px 16px;
   border-radius: 20px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   z-index: 999999;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
   pointer-events: none;
 }
 
 /* Mode-specific indicators */
-body.cloak-active[data-cloak-mode="fake"]::after { content: '🎭 Cloaked (Fake Data)'; }
-body.cloak-active[data-cloak-mode="blur"]::after { content: '🌫️ Cloaked (Blur)'; }
-body.cloak-active[data-cloak-mode="redact"]::after { content: '█ Cloaked (Redacted)'; }
-body.cloak-active[data-cloak-mode="pixelate"]::after { content: '🔲 Cloaked (Pixelate)'; }
-body.cloak-active[data-cloak-mode="skeleton"]::after { content: '💀 Cloaked (Skeleton)'; }
-body.cloak-active[data-cloak-mode="glitch"]::after { content: '⚡ Cloaked (Glitch)'; }
-body.cloak-active[data-cloak-mode="highlight"]::after { content: '🔍 Review Mode'; background: linear-gradient(135deg, #f39c12 0%, #e74c3c 100%); }
+body.cloak-active[data-cloak-mode="fake"]::after { content: 'Cloaked · Fake'; }
+body.cloak-active[data-cloak-mode="blur"]::after { content: 'Cloaked · Blur'; }
+body.cloak-active[data-cloak-mode="redact"]::after { content: 'Cloaked · Redact'; }
+body.cloak-active[data-cloak-mode="pixelate"]::after { content: 'Cloaked · Pixelate'; }
+body.cloak-active[data-cloak-mode="skeleton"]::after { content: 'Cloaked · Skeleton'; }
+body.cloak-active[data-cloak-mode="glitch"]::after { content: 'Cloaked · Glitch'; }
+body.cloak-active[data-cloak-mode="highlight"]::after { content: 'Review Mode'; background: #333; }
 
 /* ============================================
    HIGHLIGHT OVERLAY (Post-cloak review)
@@ -175,72 +184,50 @@ body.cloak-show-highlights [data-cloak-type],
 body.cloak-show-highlights .cloak-fake,
 body.cloak-show-highlights .cloak-replaced {
   position: relative;
-  background: rgba(139, 92, 246, 0.25) !important;
-  border: 2px solid rgba(139, 92, 246, 0.7);
-  border-radius: 4px;
-  padding: 1px 3px;
+  background: rgba(0, 0, 0, 0.15) !important;
+  border: 1px solid rgba(0, 0, 0, 0.5);
+  border-radius: 3px;
+  padding: 1px 4px;
   margin: 0 1px;
-  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3), 0 0 0 1px rgba(139, 92, 246, 0.1);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
 }
 
-/* Type-specific highlight colors */
+/* All types use the same monochrome highlight */
 body.cloak-show-highlights [data-cloak-type="name"],
-body.cloak-show-highlights [data-cloak-type="firstName"] {
-  background: rgba(139, 92, 246, 0.25) !important;
-  border-color: rgba(139, 92, 246, 0.7);
-  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3);
-}
-
-body.cloak-show-highlights [data-cloak-type="email"] {
-  background: rgba(59, 130, 246, 0.25) !important;
-  border-color: rgba(59, 130, 246, 0.7);
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
-}
-
-body.cloak-show-highlights [data-cloak-type="phone"] {
-  background: rgba(34, 197, 94, 0.25) !important;
-  border-color: rgba(34, 197, 94, 0.7);
-  box-shadow: 0 2px 8px rgba(34, 197, 94, 0.3);
-}
-
+body.cloak-show-highlights [data-cloak-type="firstName"],
+body.cloak-show-highlights [data-cloak-type="email"],
+body.cloak-show-highlights [data-cloak-type="phone"],
 body.cloak-show-highlights [data-cloak-type="username"],
-body.cloak-show-highlights [data-cloak-type="gitUsername"] {
-  background: rgba(249, 115, 22, 0.25) !important;
-  border-color: rgba(249, 115, 22, 0.7);
-  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.3);
-}
-
-body.cloak-show-highlights [data-cloak-type="company"] {
-  background: rgba(236, 72, 153, 0.25) !important;
-  border-color: rgba(236, 72, 153, 0.7);
-  box-shadow: 0 2px 8px rgba(236, 72, 153, 0.3);
-}
-
+body.cloak-show-highlights [data-cloak-type="gitUsername"],
+body.cloak-show-highlights [data-cloak-type="company"],
 body.cloak-show-highlights [data-cloak-type="address"],
-body.cloak-show-highlights [data-cloak-type="place"] {
-  background: rgba(234, 179, 8, 0.25) !important;
-  border-color: rgba(234, 179, 8, 0.7);
-  box-shadow: 0 2px 8px rgba(234, 179, 8, 0.3);
-}
-
+body.cloak-show-highlights [data-cloak-type="place"],
 body.cloak-show-highlights [data-cloak-type="ssn"],
 body.cloak-show-highlights [data-cloak-type="creditCard"],
-body.cloak-show-highlights [data-cloak-type="ipAddress"] {
-  background: rgba(239, 68, 68, 0.25) !important;
-  border-color: rgba(239, 68, 68, 0.7);
-  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
+body.cloak-show-highlights [data-cloak-type="ipAddress"],
+body.cloak-show-highlights [data-cloak-type="custom"],
+body.cloak-show-highlights [data-cloak-type="selected"] {
+  background: rgba(0, 0, 0, 0.15) !important;
+  border-color: rgba(0, 0, 0, 0.5);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
 }
 
-/* Pulse animation when highlights are first enabled */
-@keyframes cloak-highlight-pulse {
-  0% { outline-width: 2px; }
-  50% { outline-width: 4px; }
-  100% { outline-width: 2px; }
+/* Custom/selected items get a darker treatment to stand out */
+body.cloak-show-highlights [data-cloak-type="custom"],
+body.cloak-show-highlights [data-cloak-type="selected"] {
+  background: rgba(0, 0, 0, 0.2) !important;
+  border: 2px dashed rgba(0, 0, 0, 0.6);
+}
+
+/* Subtle fade-in when highlights are first enabled */
+@keyframes cloak-highlight-fade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
 }
 
 body.cloak-show-highlights [data-cloak-replaced],
 body.cloak-show-highlights .cloak-replaced {
-  animation: cloak-highlight-pulse 0.5s ease-out;
+  animation: cloak-highlight-fade 0.2s ease-out;
 }
 
 /* ============================================
@@ -260,3 +247,35 @@ body.cloak-show-highlights .cloak-replaced {
 .cloak-hidden::after {
   content: '';
 }
+
+/* ============================================
+   SELECTION MODE (Click to select items)
+   ============================================ */
+
+/* Selection mode active on body */
+body.cloak-select-mode {
+  cursor: crosshair !important;
+}
+
+body.cloak-select-mode * {
+  cursor: crosshair !important;
+}
+
+/* Hover highlight during selection - monochrome */
+.cloak-select-hover {
+  background: rgba(0, 0, 0, 0.08) !important;
+  outline: 2px dashed #999 !important;
+  outline-offset: 2px;
+  border-radius: 3px;
+  transition: all 0.1s ease;
+}
+
+/* Already selected items - monochrome */
+.cloak-selected {
+  background: rgba(0, 0, 0, 0.1) !important;
+  outline: 2px solid #000 !important;
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/* Floating panel is injected via JS - no CSS needed here */

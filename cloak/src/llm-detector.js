@@ -43,8 +43,8 @@ const CloakDetector = (function() {
     blocks: 'Replace with block characters (John Smith -> ████ █████)'
   };
 
-  // The system prompt for PII detection
-  const SYSTEM_PROMPT = `You are a PII detector. Find ACTUAL personal data values, not labels or field names.
+  // The base system prompt for PII detection
+  const BASE_SYSTEM_PROMPT = `You are a PII detector. Find ACTUAL personal data values, not labels or field names.
 
 IMPORTANT - Only match ACTUAL VALUES, never labels:
 - "Email: john@test.com" → match "john@test.com", NOT "Email" or "Email:"
@@ -61,12 +61,53 @@ FIND THESE TYPES:
 - ssn: Actual SSN numbers (XXX-XX-XXXX format)
 - creditCard: Actual card numbers (16 digits)
 - ipAddress: Actual IP addresses (X.X.X.X format)
-- username: Actual usernames/handles (e.g., "wesoudshoorn", "@johndoe")
+- username: Usernames/handles in ANY context:
+  - GitHub-style: "coreyhaines31", "wesoudshoorn", "ngozi671"
+  - With @ prefix: "@johndoe"
+  - In paths: "username/repo-name" → detect "username"
+  - In commit messages: "coreyhaines31 and evelyn" → both are usernames
+  - Repository contributors, authors, mentions
+  - Look for patterns like lowercase with numbers (john123, user42)
 - company: Actual company names (e.g., "Acme Corp", "Google")
-- dateOfBirth: Actual birth dates
+- dateOfBirth: Actual birth dates`;
 
-RETURN JSON ARRAY:
-[{"type": "...", "text": "EXACT_VALUE_FROM_INPUT", "confidence": "high|medium|low"}]
+  // Build dynamic system prompt with custom rules, site context, and user-selected examples
+  function buildSystemPrompt(customRules = [], siteHostname = null, selectedExamples = []) {
+    let prompt = BASE_SYSTEM_PROMPT;
+
+    // Add site context to exclude the site's own name
+    if (siteHostname) {
+      const siteName = siteHostname.replace(/^www\./, '').split('.')[0]; // "github" from "github.com"
+      prompt += `\n\nDO NOT DETECT AS PII:
+- The current website name: "${siteName}", "${siteHostname}"
+- Common site-related terms like "${siteName}" appearing as part of the site UI
+- These are NOT personal data, they are the website we're on`;
+    }
+
+    // Add user-selected examples
+    if (selectedExamples && selectedExamples.length > 0) {
+      prompt += `\n\nUSER-SELECTED EXAMPLES (the user clicked on these items to mark them for hiding - detect ALL similar content):`;
+      selectedExamples.forEach((example, i) => {
+        prompt += `\n${i + 1}. "${example}"`;
+      });
+      prompt += `\n
+IMPORTANT: The user selected these specific items because they want them hidden.
+- Find the EXACT text they selected
+- Also find ANY SIMILAR content (same type/pattern)
+- For example, if they selected a username "john123", also detect other usernames
+- Use type "selected" for exact matches and appropriate type (username, name, etc.) for similar content`;
+    }
+
+    if (customRules.length > 0) {
+      prompt += `\n\nCUSTOM USER RULES (also detect these - use type "custom"):`;
+      customRules.forEach((rule, i) => {
+        prompt += `\n${i + 1}. ${rule.description} [ruleId: "${rule.id}"]`;
+      });
+      prompt += `\n\nFor custom rule matches, include "ruleId" in the result to identify which rule matched.`;
+    }
+
+    prompt += `\n\nRETURN JSON ARRAY:
+[{"type": "...", "text": "EXACT_VALUE_FROM_INPUT", "confidence": "high|medium|low"${customRules.length > 0 ? ', "ruleId": "..." (only for custom type)' : ''}}]
 
 Return [] if nothing found.
 
@@ -75,6 +116,12 @@ Example: "Contact John Smith at john@test.com"
   {"type": "name", "text": "John Smith", "confidence": "high"},
   {"type": "email", "text": "john@test.com", "confidence": "high"}
 ]`;
+
+    return prompt;
+  }
+
+  // Legacy alias for backwards compatibility
+  const SYSTEM_PROMPT = buildSystemPrompt([]);
 
   // Load API key from storage
   async function loadApiKey() {
@@ -89,7 +136,7 @@ Example: "Contact John Smith at john@test.com"
   }
 
   // Call Gemini API
-  async function callGemini(text) {
+  async function callGemini(text, customRules = [], siteHostname = null, selectedExamples = []) {
     if (!apiKey) {
       await loadApiKey();
     }
@@ -101,10 +148,13 @@ Example: "Contact John Smith at john@test.com"
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
 
+    // Build prompt with custom rules, site context, and selected examples
+    const systemPrompt = buildSystemPrompt(customRules, siteHostname, selectedExamples);
+
     const requestBody = {
       contents: [{
         parts: [{
-          text: `${SYSTEM_PROMPT}\n\n---\n\nTEXT TO ANALYZE:\n"""\n${text}\n"""`
+          text: `${systemPrompt}\n\n---\n\nTEXT TO ANALYZE:\n"""\n${text}\n"""`
         }]
       }],
       generationConfig: {
@@ -271,11 +321,25 @@ Example: "Contact John Smith at john@test.com"
   function deduplicateOverlaps(findings) {
     if (findings.length <= 1) return findings;
 
-    const result = [];
-    let current = findings[0];
+    // First pass: remove exact position duplicates (same start, keep first)
+    const seenPositions = new Set();
+    const uniqueFindings = [];
+    for (const f of findings) {
+      const key = `${f.start}-${f.end}`;
+      if (!seenPositions.has(key)) {
+        seenPositions.add(key);
+        uniqueFindings.push(f);
+      }
+    }
 
-    for (let i = 1; i < findings.length; i++) {
-      const next = findings[i];
+    if (uniqueFindings.length <= 1) return uniqueFindings;
+
+    // Second pass: remove overlapping (prefer longer)
+    const result = [];
+    let current = uniqueFindings[0];
+
+    for (let i = 1; i < uniqueFindings.length; i++) {
+      const next = uniqueFindings[i];
 
       if (next.start < current.end) {
         // Overlap - keep longer or higher confidence
@@ -408,14 +472,59 @@ Example: "Contact John Smith at john@test.com"
 
     // Batch detection - process multiple texts efficiently
     // options.onBatchComplete: callback for progress updates
+    // options.customRules: array of custom rules for this site
+    // options.siteHostname: hostname to exclude from detection
+    // options.selectedExamples: user-selected text examples to detect
     async detectPIIBatch(texts, options = {}) {
-      const { onBatchComplete } = options;
-      console.log(`Cloak: detectPIIBatch called with ${texts.length} texts`);
+      const { onBatchComplete, customRules = [], siteHostname = null, selectedExamples = [] } = options;
+      console.log(`Cloak: detectPIIBatch called with ${texts.length} texts, ${customRules.length} custom rules, ${selectedExamples.length} selected examples`);
+      if (selectedExamples.length > 0) {
+        console.log('Cloak: Selected examples to match:', selectedExamples);
+      }
       await loadApiKey();
 
       if (!apiKey) {
         console.log('Cloak: No API key, using local detection');
         const localResults = texts.map(t => deduplicateOverlaps(detectLocal(t)));
+
+        // Direct match selected examples even without API key
+        if (selectedExamples && selectedExamples.length > 0) {
+          console.log(`Cloak: Direct matching ${selectedExamples.length} selected examples (no API)`);
+          for (let i = 0; i < texts.length; i++) {
+            const text = texts[i];
+            for (const example of selectedExamples) {
+              const searchText = example.trim();
+              if (!searchText) continue;
+
+              const lowerText = text.toLowerCase();
+              const lowerSearch = searchText.toLowerCase();
+              let startPos = 0;
+              let idx;
+
+              while ((idx = lowerText.indexOf(lowerSearch, startPos)) !== -1) {
+                const actualText = text.substring(idx, idx + searchText.length);
+                const alreadyCovered = localResults[i].some(f =>
+                  (idx >= f.start && idx < f.end) || (idx + actualText.length > f.start && idx + actualText.length <= f.end)
+                );
+
+                if (!alreadyCovered) {
+                  localResults[i].push({
+                    type: 'selected',
+                    text: actualText,
+                    start: idx,
+                    end: idx + actualText.length,
+                    confidence: 'high'
+                  });
+                  console.log(`Cloak: Direct matched selected "${actualText}" at position ${idx}`);
+                }
+                startPos = idx + 1;
+              }
+            }
+            // Re-dedupe after adding selected
+            localResults[i] = deduplicateOverlaps(localResults[i].sort((a, b) => a.start - b.start));
+          }
+        }
+
         if (onBatchComplete) {
           const batchResults = {};
           for (let i = 0; i < texts.length; i++) {
@@ -481,7 +590,7 @@ Example: "Contact John Smith at john@test.com"
           // Combine texts into one blob separated by newlines
           const combinedText = batch.map(item => item.text).join('\n');
 
-          const llmFindings = await callGemini(combinedText);
+          const llmFindings = await callGemini(combinedText, customRules, siteHostname, selectedExamples);
 
           if (llmFindings && llmFindings.length > 0) {
             console.log(`Cloak: LLM found ${llmFindings.length} PII items:`, llmFindings.map(f => `${f.type}: "${f.text}"`));
@@ -542,6 +651,56 @@ Example: "Contact John Smith at john@test.com"
           } else {
             console.log('Cloak: LLM returned no findings for batch');
           }
+
+          // DIRECT STRING MATCHING for selected examples (don't rely on LLM)
+          // This ensures user-selected items are ALWAYS cloaked
+          if (selectedExamples && selectedExamples.length > 0) {
+            console.log(`Cloak: Direct matching ${selectedExamples.length} selected examples`);
+            for (const example of selectedExamples) {
+              const searchText = example.trim();
+              if (!searchText) continue;
+
+              for (const item of batch) {
+                const text = item.text;
+
+                // Find all occurrences (case-insensitive)
+                const lowerText = text.toLowerCase();
+                const lowerSearch = searchText.toLowerCase();
+                let startPos = 0;
+                let idx;
+
+                while ((idx = lowerText.indexOf(lowerSearch, startPos)) !== -1) {
+                  const actualText = text.substring(idx, idx + searchText.length);
+
+                  // Check if this position is already covered by another finding
+                  const alreadyCovered = results[item.index].some(f =>
+                    (idx >= f.start && idx < f.end) || (idx + actualText.length > f.start && idx + actualText.length <= f.end)
+                  );
+
+                  if (!alreadyCovered) {
+                    const positionedFinding = {
+                      type: 'selected',
+                      text: actualText,
+                      start: idx,
+                      end: idx + actualText.length,
+                      confidence: 'high'
+                    };
+
+                    results[item.index].push(positionedFinding);
+
+                    if (!batchResults[item.index]) {
+                      batchResults[item.index] = [];
+                    }
+                    batchResults[item.index].push(positionedFinding);
+
+                    console.log(`Cloak: Direct matched selected "${actualText}" in text at position ${idx}`);
+                  }
+
+                  startPos = idx + 1;
+                }
+              }
+            }
+          }
         } catch (e) {
           console.error('Cloak: Batch processing error', e);
         }
@@ -555,6 +714,45 @@ Example: "Contact John Smith at john@test.com"
             total: textsToProcess.length,
             batchResults
           });
+        }
+      }
+
+      // Final pass: check ALL texts for selected examples (including skipped ones)
+      // This ensures selected items are always found even if the text was skipped by pre-filter
+      if (selectedExamples && selectedExamples.length > 0) {
+        console.log('Cloak: Final pass - checking all texts for selected examples');
+        for (let i = 0; i < texts.length; i++) {
+          const text = texts[i];
+          for (const example of selectedExamples) {
+            const searchText = example.trim();
+            if (!searchText) continue;
+
+            const lowerText = text.toLowerCase();
+            const lowerSearch = searchText.toLowerCase();
+            let startPos = 0;
+            let idx;
+
+            while ((idx = lowerText.indexOf(lowerSearch, startPos)) !== -1) {
+              const actualText = text.substring(idx, idx + searchText.length);
+
+              // Check if this position is already covered
+              const alreadyCovered = results[i].some(f =>
+                (idx >= f.start && idx < f.end) || (idx + actualText.length > f.start && idx + actualText.length <= f.end)
+              );
+
+              if (!alreadyCovered) {
+                results[i].push({
+                  type: 'selected',
+                  text: actualText,
+                  start: idx,
+                  end: idx + actualText.length,
+                  confidence: 'high'
+                });
+                console.log(`Cloak: Final pass matched selected "${actualText}" in text ${i}`);
+              }
+              startPos = idx + 1;
+            }
+          }
         }
       }
 

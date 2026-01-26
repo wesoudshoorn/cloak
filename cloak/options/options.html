@@ -29,6 +29,23 @@
       <p class="help-text">
         Get your free API key from <a href="https://makersuite.google.com/app/apikey" target="_blank">Google AI Studio</a>
       </p>
+
+      <div class="privacy-note">
+        <div class="privacy-header">
+          <span class="privacy-icon">&#128274;</span>
+          <strong>Privacy Note</strong>
+        </div>
+        <p>
+          When using the Gemini API, your page text is sent to Google for analysis.
+          Google retains data for <strong>55 days</strong> for abuse monitoring only &mdash;
+          <em>not</em> used for AI training.
+        </p>
+        <p>
+          For maximum privacy, you can use Cloak without an API key (local regex only),
+          or for zero data retention, use
+          <a href="https://cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention" target="_blank">Vertex AI with ZDR</a>.
+        </p>
+      </div>
     </section>
 
     <section>
@@ -82,6 +99,38 @@
           <input type="checkbox" id="detect-ip" checked>
           IP addresses
         </label>
+      </div>
+    </section>
+
+    <section class="custom-rules-section">
+      <h2>Custom Hide Rules</h2>
+      <p class="section-desc">
+        Define custom rules using natural language. The AI will interpret what to hide.
+        Rules can be per-site or global.
+      </p>
+
+      <div class="no-api-warning" id="no-api-warning">
+        <span class="warning-icon">&#9888;</span>
+        <span>Custom rules require a Gemini API key to work.</span>
+      </div>
+
+      <div class="rule-domain-selector">
+        <label for="rule-domain">Apply to:</label>
+        <select id="rule-domain">
+          <option value="global">All websites</option>
+          <option value="custom">Custom domain...</option>
+        </select>
+        <input type="text" id="custom-domain" class="hidden" placeholder="e.g., *.example.com or github.com">
+      </div>
+
+      <div class="add-rule-row">
+        <input type="text" id="new-rule-input"
+               placeholder="e.g., 'hide any stack traces or error messages'">
+        <button id="add-rule-btn" class="small-btn">Add</button>
+      </div>
+
+      <div class="rules-list" id="rules-list">
+        <div class="empty-rules">No custom rules yet</div>
       </div>
     </section>
 

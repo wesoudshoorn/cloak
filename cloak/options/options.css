@@ -220,3 +220,197 @@ h2 {
 .help-text a:hover {
   text-decoration: underline;
 }
+
+/* Privacy Note */
+.privacy-note {
+  margin-top: 16px;
+  padding: 14px;
+  background: rgba(30, 41, 59, 0.05);
+  border: 1px solid rgba(30, 41, 59, 0.1);
+  border-radius: 8px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.privacy-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: #1e293b;
+  font-size: 13px;
+}
+
+.privacy-icon {
+  font-size: 14px;
+}
+
+.privacy-note p {
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+.privacy-note p:last-child {
+  margin-bottom: 0;
+}
+
+.privacy-note a {
+  color: #7c3aed;
+  text-decoration: none;
+}
+
+.privacy-note a:hover {
+  text-decoration: underline;
+}
+
+/* Custom Rules Section */
+.custom-rules-section {
+  border: 1px solid rgba(124, 58, 237, 0.3);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.03) 0%, rgba(168, 85, 247, 0.03) 100%);
+}
+
+.no-api-warning {
+  display: none;
+  padding: 10px 14px;
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.3);
+  border-radius: 6px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: #92400e;
+  align-items: center;
+  gap: 8px;
+}
+
+.no-api-warning.visible {
+  display: flex;
+}
+
+.warning-icon {
+  font-size: 14px;
+}
+
+.rule-domain-selector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.rule-domain-selector label {
+  font-size: 13px;
+  color: #666;
+}
+
+.rule-domain-selector select {
+  padding: 6px 10px;
+  background: #f5f5f5;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #1a1a1a;
+}
+
+.rule-domain-selector input {
+  flex: 1;
+  padding: 6px 10px;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.rule-domain-selector input:focus {
+  outline: none;
+  border-color: #7c3aed;
+}
+
+.rule-domain-selector .hidden {
+  display: none;
+}
+
+.add-rule-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.add-rule-row input {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  font-size: 13px;
+  background: #fff;
+}
+
+.add-rule-row input:focus {
+  outline: none;
+  border-color: #7c3aed;
+}
+
+.add-rule-row input::placeholder {
+  color: #999;
+}
+
+.rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rule-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+}
+
+.rule-item.disabled {
+  opacity: 0.5;
+}
+
+.rule-toggle {
+  width: 16px;
+  height: 16px;
+  accent-color: #7c3aed;
+  cursor: pointer;
+}
+
+.rule-text {
+  flex: 1;
+  font-size: 13px;
+  color: #333;
+}
+
+.rule-domain-badge {
+  padding: 2px 6px;
+  background: rgba(124, 58, 237, 0.1);
+  border-radius: 4px;
+  font-size: 11px;
+  color: #7c3aed;
+  font-weight: 500;
+}
+
+.rule-delete {
+  padding: 2px 6px;
+  background: transparent;
+  border: none;
+  color: #999;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.rule-delete:hover {
+  color: #dc2626;
+}
+
+.empty-rules {
+  padding: 16px;
+  text-align: center;
+  color: #999;
+  font-size: 13px;
+}
