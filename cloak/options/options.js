@@ -146,9 +146,194 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // Show saved message
-    saveStatus.textContent = 'Options saved';
+    showSaveStatus('Options saved');
+  }
+
+  function showSaveStatus(message) {
+    saveStatus.textContent = message;
     setTimeout(() => {
       saveStatus.textContent = '';
     }, 2000);
   }
+
+  // ============================================
+  // CUSTOM RULES MANAGEMENT
+  // ============================================
+
+  const noApiWarning = document.getElementById('no-api-warning');
+  const ruleDomainSelect = document.getElementById('rule-domain');
+  const customDomainInput = document.getElementById('custom-domain');
+  const newRuleInput = document.getElementById('new-rule-input');
+  const addRuleBtn = document.getElementById('add-rule-btn');
+  const rulesList = document.getElementById('rules-list');
+
+  // Show/hide API warning based on API key
+  function updateApiWarning() {
+    if (!options.geminiApiKey) {
+      noApiWarning.classList.add('visible');
+    } else {
+      noApiWarning.classList.remove('visible');
+    }
+  }
+  updateApiWarning();
+
+  // Domain selector logic
+  ruleDomainSelect.addEventListener('change', () => {
+    if (ruleDomainSelect.value === 'custom') {
+      customDomainInput.classList.remove('hidden');
+      customDomainInput.focus();
+    } else {
+      customDomainInput.classList.add('hidden');
+    }
+  });
+
+  // Get current selected domain pattern
+  function getSelectedDomain() {
+    if (ruleDomainSelect.value === 'global') return '*';
+    if (ruleDomainSelect.value === 'custom') {
+      const domain = customDomainInput.value.trim().toLowerCase();
+      return domain || null;
+    }
+    return '*';
+  }
+
+  // Generate unique rule ID
+  function generateRuleId() {
+    return 'rule-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+  }
+
+  // Load and render rules
+  async function loadRules() {
+    const { customSiteRules = {} } = await chrome.storage.sync.get(['customSiteRules']);
+    renderRules(customSiteRules);
+  }
+
+  function renderRules(customSiteRules) {
+    const allRules = [];
+    for (const [domain, data] of Object.entries(customSiteRules)) {
+      for (const rule of data.rules) {
+        allRules.push({ ...rule, domain });
+      }
+    }
+
+    if (allRules.length === 0) {
+      rulesList.innerHTML = '<div class="empty-rules">No custom rules yet</div>';
+      return;
+    }
+
+    let html = '';
+    for (const rule of allRules) {
+      html += `
+        <div class="rule-item ${rule.enabled ? '' : 'disabled'}" data-rule-id="${rule.id}" data-domain="${rule.domain}">
+          <input type="checkbox" class="rule-toggle" ${rule.enabled ? 'checked' : ''}>
+          <span class="rule-text">${escapeHtml(rule.description)}</span>
+          <span class="rule-domain-badge">${rule.domain === '*' ? 'All sites' : rule.domain}</span>
+          <button class="rule-delete" title="Delete rule">&times;</button>
+        </div>
+      `;
+    }
+    rulesList.innerHTML = html;
+
+    // Attach event listeners
+    rulesList.querySelectorAll('.rule-toggle').forEach(toggle => {
+      toggle.addEventListener('change', handleRuleToggle);
+    });
+    rulesList.querySelectorAll('.rule-delete').forEach(btn => {
+      btn.addEventListener('click', handleRuleDelete);
+    });
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // Add new rule
+  addRuleBtn.addEventListener('click', addRule);
+  newRuleInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') addRule();
+  });
+
+  async function addRule() {
+    const description = newRuleInput.value.trim();
+    if (!description) return;
+
+    const domain = getSelectedDomain();
+    if (!domain) {
+      alert('Please enter a valid domain pattern');
+      return;
+    }
+
+    const { customSiteRules = {} } = await chrome.storage.sync.get(['customSiteRules']);
+
+    if (!customSiteRules[domain]) {
+      customSiteRules[domain] = { rules: [] };
+    }
+
+    customSiteRules[domain].rules.push({
+      id: generateRuleId(),
+      description: description,
+      enabled: true,
+      createdAt: Date.now()
+    });
+
+    await chrome.storage.sync.set({ customSiteRules });
+    newRuleInput.value = '';
+    renderRules(customSiteRules);
+    showSaveStatus('Rule added');
+  }
+
+  // Toggle rule enabled state
+  async function handleRuleToggle(e) {
+    const ruleItem = e.target.closest('.rule-item');
+    const ruleId = ruleItem.dataset.ruleId;
+    const domain = ruleItem.dataset.domain;
+    const enabled = e.target.checked;
+
+    const { customSiteRules = {} } = await chrome.storage.sync.get(['customSiteRules']);
+
+    if (customSiteRules[domain]) {
+      const rule = customSiteRules[domain].rules.find(r => r.id === ruleId);
+      if (rule) {
+        rule.enabled = enabled;
+        await chrome.storage.sync.set({ customSiteRules });
+        ruleItem.classList.toggle('disabled', !enabled);
+        showSaveStatus('Rule updated');
+      }
+    }
+  }
+
+  // Delete rule
+  async function handleRuleDelete(e) {
+    const ruleItem = e.target.closest('.rule-item');
+    const ruleId = ruleItem.dataset.ruleId;
+    const domain = ruleItem.dataset.domain;
+
+    if (!confirm('Delete this rule?')) return;
+
+    const { customSiteRules = {} } = await chrome.storage.sync.get(['customSiteRules']);
+
+    if (customSiteRules[domain]) {
+      customSiteRules[domain].rules = customSiteRules[domain].rules.filter(r => r.id !== ruleId);
+
+      // Remove domain entry if no rules left
+      if (customSiteRules[domain].rules.length === 0) {
+        delete customSiteRules[domain];
+      }
+
+      await chrome.storage.sync.set({ customSiteRules });
+      renderRules(customSiteRules);
+      showSaveStatus('Rule deleted');
+    }
+  }
+
+  // Update API warning when API key changes
+  apiKeyInput.addEventListener('blur', () => {
+    options.geminiApiKey = apiKeyInput.value.trim();
+    updateApiWarning();
+  });
+
+  // Initial load
+  loadRules();
 });

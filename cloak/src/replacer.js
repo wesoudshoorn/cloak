@@ -61,6 +61,11 @@ const CloakReplacer = (function() {
   // ============================================
 
   function getTextReplacement(mode, type, originalText) {
+    // Custom rule matches and user-selected items always use blocks (most secure)
+    if (type === 'custom' || type === 'selected') {
+      return CloakFaker.toBlocks(originalText);
+    }
+
     switch (mode) {
       case 'fake':
         return getFakeReplacement(type, originalText);
@@ -236,7 +241,10 @@ const CloakReplacer = (function() {
 
     // Main replacement function (async for LLM)
     // onProgress: optional callback for progress updates { currentBatch, totalBatches, processed, total }
-    async replaceAll(mode = 'fake', viewportOnly = false, typesToCloak = null, onProgress = null) {
+    // customRules: optional array of custom rules for this site
+    // siteHostname: hostname to exclude from detection (e.g., "github.com")
+    // selectedExamples: array of text strings user clicked to select for cloaking
+    async replaceAll(mode = 'fake', viewportOnly = false, typesToCloak = null, onProgress = null, customRules = [], siteHostname = null, selectedExamples = []) {
       changesLog = []; // Reset log
 
       // Clear cache for fresh results
@@ -250,7 +258,8 @@ const CloakReplacer = (function() {
       const stats = {
         name: 0, firstName: 0, company: 0, place: 0,
         email: 0, phone: 0, ssn: 0, creditCard: 0, ipAddress: 0,
-        username: 0, gitUsername: 0, address: 0, dateOfBirth: 0
+        username: 0, gitUsername: 0, address: 0, dateOfBirth: 0,
+        custom: 0, selected: 0
       };
 
       const isCSSMode = CSS_MODES.includes(mode);
@@ -277,6 +286,9 @@ const CloakReplacer = (function() {
             types.forEach(t => allowedTypes.add(t));
           }
         }
+        // Always allow custom rules and user-selected items
+        allowedTypes.add('custom');
+        allowedTypes.add('selected');
         console.log('Cloak: Allowed types:', [...allowedTypes]);
       }
 
@@ -300,6 +312,28 @@ const CloakReplacer = (function() {
       // Track which nodes we've already processed (to avoid double-processing)
       const processedNodes = new Set();
 
+      // Helper to deduplicate overlapping findings
+      const deduplicateFindings = (findings) => {
+        if (!findings || findings.length <= 1) return findings;
+
+        // Sort by position, then by length (longer first)
+        const sorted = [...findings].sort((a, b) => {
+          if (a.start !== b.start) return a.start - b.start;
+          return (b.end - b.start) - (a.end - a.start); // Longer first
+        });
+
+        // Remove exact position duplicates and overlaps
+        const result = [];
+        let lastEnd = -1;
+        for (const f of sorted) {
+          if (f.start >= lastEnd) {
+            result.push(f);
+            lastEnd = f.end;
+          }
+        }
+        return result;
+      };
+
       // Helper to apply findings to a textNode
       const applyToNode = (nodeIndex, findings) => {
         if (processedNodes.has(nodeIndex)) return false;
@@ -312,6 +346,9 @@ const CloakReplacer = (function() {
         }
 
         if (!findings || findings.length === 0) return false;
+
+        // Deduplicate overlapping findings before applying
+        findings = deduplicateFindings(findings);
 
         // Update stats and log
         for (const f of findings) {
@@ -366,7 +403,7 @@ const CloakReplacer = (function() {
 
       // Use batch detection with progressive callback
       if (CloakDetector.detectPIIBatch) {
-        await CloakDetector.detectPIIBatch(uniqueTexts, { onBatchComplete });
+        await CloakDetector.detectPIIBatch(uniqueTexts, { onBatchComplete, customRules, siteHostname, selectedExamples });
       } else {
         // Fallback: no progressive updates
         const uniqueFindings = await Promise.all(uniqueTexts.map(t => CloakDetector.detectPII(t)));

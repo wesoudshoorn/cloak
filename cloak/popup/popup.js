@@ -1,6 +1,9 @@
 // Cloak Popup - Compact UI with tabs and mode switching
 
 document.addEventListener('DOMContentLoaded', async () => {
+  // Loading overlay
+  const loadingOverlay = document.getElementById('loading-overlay');
+
   // Elements
   const cloakBtn = document.getElementById('cloak-btn');
   const uncloakBtn = document.getElementById('uncloak-btn');
@@ -31,16 +34,54 @@ document.addEventListener('DOMContentLoaded', async () => {
   const cloakIds = document.getElementById('cloak-ids');
   const cloakDates = document.getElementById('cloak-dates');
 
+  // Quick rule elements
+  const quickRuleInput = document.getElementById('quick-rule-input');
+  const addQuickRuleBtn = document.getElementById('add-quick-rule');
+  const saveRuleCheckbox = document.getElementById('save-rule-checkbox');
+  const sessionRulesList = document.getElementById('session-rules-list');
+
+  // Click-to-select elements
+  const selectModeBtn = document.getElementById('select-mode-btn');
+  const selectedItemsList = document.getElementById('selected-items-list');
+
   let scope = 'viewport';
   let currentMode = 'fake';
   let currentLog = [];
   let cloakStartTime = 0;
   let timerInterval = null;
+  let sessionRules = []; // Rules added for this session only
+  let selectedExamples = []; // Items user clicked to select
+  let isSelectMode = false;
 
-  // Listen for progress updates from content script
-  chrome.runtime.onMessage.addListener((message) => {
+  // Listen for messages from content script
+  chrome.runtime.onMessage.addListener(async (message) => {
     if (message.action === 'cloakProgress') {
       updateProgress(message);
+    }
+    if (message.action === 'itemSelected') {
+      // Add to selected examples if not already there
+      const text = message.text.trim();
+      if (text && !selectedExamples.includes(text)) {
+        selectedExamples.push(text);
+        renderSelectedItems();
+        // Persist to session storage
+        const selectedKey = `selectedItems_${tab.id}`;
+        chrome.storage.session.set({ [selectedKey]: selectedExamples });
+      }
+    }
+    if (message.action === 'selectModeDisabled') {
+      // Content script disabled selection mode (via Done or Escape)
+      isSelectMode = false;
+      selectModeBtn.classList.remove('active');
+      selectModeBtn.innerHTML = '<span class="select-icon">&#9758;</span> Click to select items';
+    }
+    if (message.action === 'itemsCleared') {
+      // Content script cleared all items
+      selectedExamples = [];
+      renderSelectedItems();
+      // Also clear from session storage
+      const selectedKey = `selectedItems_${tab.id}`;
+      chrome.storage.session.remove([selectedKey]);
     }
   });
 
@@ -105,6 +146,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   } catch (e) {}
 
+  // Sync selected items from content script (in case popup was closed during selection)
+  // Also check session storage as fallback (in case page was reloaded after uncloaking)
+  const selectedKey = `selectedItems_${tab.id}`;
+  try {
+    const response = await chrome.tabs.sendMessage(tab.id, { action: 'getSelectedItems' });
+    if (response && response.items && response.items.length > 0) {
+      selectedExamples = response.items;
+      renderSelectedItems();
+    } else {
+      // Fallback: try to load from session storage (persisted across page reloads)
+      const stored = await chrome.storage.session.get([selectedKey]);
+      if (stored[selectedKey] && stored[selectedKey].length > 0) {
+        selectedExamples = stored[selectedKey];
+        renderSelectedItems();
+        // Re-sync to content script so visual selection highlights work
+        try {
+          await chrome.tabs.sendMessage(tab.id, { action: 'setSelectedItems', items: selectedExamples });
+        } catch (e) {}
+      }
+    }
+  } catch (e) {
+    // Content script not available, try session storage
+    const stored = await chrome.storage.session.get([selectedKey]);
+    if (stored[selectedKey] && stored[selectedKey].length > 0) {
+      selectedExamples = stored[selectedKey];
+      renderSelectedItems();
+    }
+  }
+
   // Load preferences
   const prefs = await chrome.storage.sync.get([
     'mode', 'scope',
@@ -115,20 +185,214 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (prefs.mode) currentMode = prefs.mode;
   if (prefs.scope) scope = prefs.scope;
 
-  // Apply checkbox prefs
+  // Apply checkbox prefs (only names, emails, phones enabled by default)
   cloakNames.checked = prefs.cloakNames !== false;
-  cloakCompanies.checked = prefs.cloakCompanies !== false;
+  cloakCompanies.checked = prefs.cloakCompanies === true;
   cloakEmails.checked = prefs.cloakEmails !== false;
   cloakPhones.checked = prefs.cloakPhones !== false;
-  cloakUsernames.checked = prefs.cloakUsernames !== false;
-  cloakAddresses.checked = prefs.cloakAddresses !== false;
-  cloakFinancial.checked = prefs.cloakFinancial !== false;
-  cloakIds.checked = prefs.cloakIds !== false;
-  cloakDates.checked = prefs.cloakDates !== false;
+  cloakUsernames.checked = prefs.cloakUsernames === true;
+  cloakAddresses.checked = prefs.cloakAddresses === true;
+  cloakFinancial.checked = prefs.cloakFinancial === true;
+  cloakIds.checked = prefs.cloakIds === true;
+  cloakDates.checked = prefs.cloakDates === true;
 
   // Update UI to match prefs
   updateMethodButtons(mainView);
   updateScopeButtons();
+
+  // Hide loading overlay - initialization complete
+  if (loadingOverlay) {
+    loadingOverlay.classList.add('hidden');
+  }
+
+  // Load and show custom rules count for current site
+  async function loadCustomRulesCount() {
+    try {
+      const { customSiteRules = {} } = await chrome.storage.sync.get(['customSiteRules']);
+      const hostname = new URL(tab.url).hostname;
+
+      let count = 0;
+
+      // Count exact domain rules
+      if (customSiteRules[hostname]) {
+        count += customSiteRules[hostname].rules.filter(r => r.enabled).length;
+      }
+
+      // Count wildcard rules
+      const parts = hostname.split('.');
+      for (let i = 1; i < parts.length; i++) {
+        const wildcardDomain = '*.' + parts.slice(i).join('.');
+        if (customSiteRules[wildcardDomain]) {
+          count += customSiteRules[wildcardDomain].rules.filter(r => r.enabled).length;
+        }
+      }
+
+      // Count global rules
+      if (customSiteRules['*']) {
+        count += customSiteRules['*'].rules.filter(r => r.enabled).length;
+      }
+
+      const indicator = document.getElementById('custom-rules-indicator');
+      const countEl = document.getElementById('custom-rules-count');
+      if (count > 0 && indicator && countEl) {
+        countEl.textContent = count;
+        indicator.classList.remove('hidden');
+      }
+    } catch (e) {
+      console.warn('Could not load custom rules count', e);
+    }
+  }
+  loadCustomRulesCount();
+
+  // Quick rule handling
+  async function addQuickRule() {
+    const description = quickRuleInput.value.trim();
+    if (!description) return;
+
+    const hostname = new URL(tab.url).hostname;
+    const shouldSave = saveRuleCheckbox.checked;
+
+    if (shouldSave) {
+      // Save to chrome.storage for this site
+      const { customSiteRules = {} } = await chrome.storage.sync.get(['customSiteRules']);
+      if (!customSiteRules[hostname]) {
+        customSiteRules[hostname] = { rules: [] };
+      }
+      customSiteRules[hostname].rules.push({
+        id: 'rule-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9),
+        description: description,
+        enabled: true,
+        createdAt: Date.now()
+      });
+      await chrome.storage.sync.set({ customSiteRules });
+      loadCustomRulesCount(); // Refresh indicator
+    }
+
+    // Always add to session rules (for immediate use)
+    sessionRules.push({
+      id: 'session-' + Date.now(),
+      description: description,
+      enabled: true,
+      saved: shouldSave
+    });
+
+    quickRuleInput.value = '';
+    renderSessionRules();
+  }
+
+  function renderSessionRules() {
+    if (sessionRules.length === 0) {
+      sessionRulesList.classList.add('hidden');
+      return;
+    }
+
+    sessionRulesList.classList.remove('hidden');
+    sessionRulesList.innerHTML = sessionRules.map((rule, index) => `
+      <div class="session-rule-item ${rule.saved ? 'saved' : ''}">
+        <span class="session-rule-text">${escapeHtml(rule.description)}</span>
+        <span class="session-rule-badge">${rule.saved ? 'saved' : 'session'}</span>
+        <button class="session-rule-remove" data-index="${index}" title="Remove">&times;</button>
+      </div>
+    `).join('');
+
+    // Attach remove handlers
+    sessionRulesList.querySelectorAll('.session-rule-remove').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const index = parseInt(e.target.dataset.index);
+        const rule = sessionRules[index];
+
+        // If it was saved, also remove from storage
+        if (rule.saved) {
+          const hostname = new URL(tab.url).hostname;
+          const { customSiteRules = {} } = await chrome.storage.sync.get(['customSiteRules']);
+          if (customSiteRules[hostname]) {
+            // Find and remove the matching rule by description (since we don't track IDs)
+            customSiteRules[hostname].rules = customSiteRules[hostname].rules.filter(
+              r => r.description !== rule.description
+            );
+            if (customSiteRules[hostname].rules.length === 0) {
+              delete customSiteRules[hostname];
+            }
+            await chrome.storage.sync.set({ customSiteRules });
+            loadCustomRulesCount();
+          }
+        }
+
+        sessionRules.splice(index, 1);
+        renderSessionRules();
+      });
+    });
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  addQuickRuleBtn.addEventListener('click', addQuickRule);
+  quickRuleInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') addQuickRule();
+  });
+
+  // Click-to-select mode
+  selectModeBtn.addEventListener('click', async () => {
+    isSelectMode = !isSelectMode;
+    selectModeBtn.classList.toggle('active', isSelectMode);
+
+    if (isSelectMode) {
+      selectModeBtn.innerHTML = '<span class="select-icon">&#10003;</span> Done selecting';
+      // Enable selection mode on page
+      try {
+        await chrome.tabs.sendMessage(tab.id, { action: 'enableSelectMode' });
+      } catch (e) {
+        console.warn('Could not enable select mode', e);
+      }
+    } else {
+      selectModeBtn.innerHTML = '<span class="select-icon">&#9758;</span> Click to select items';
+      // Disable selection mode on page
+      try {
+        await chrome.tabs.sendMessage(tab.id, { action: 'disableSelectMode' });
+      } catch (e) {
+        console.warn('Could not disable select mode', e);
+      }
+    }
+  });
+
+  function renderSelectedItems() {
+    if (selectedExamples.length === 0) {
+      selectedItemsList.classList.add('hidden');
+      return;
+    }
+
+    selectedItemsList.classList.remove('hidden');
+    selectedItemsList.innerHTML = selectedExamples.map((text, index) => `
+      <div class="selected-item">
+        <span class="selected-item-text" title="${escapeHtml(text)}">${escapeHtml(text.substring(0, 40))}${text.length > 40 ? '...' : ''}</span>
+        <button class="selected-item-remove" data-index="${index}" title="Remove">&times;</button>
+      </div>
+    `).join('');
+
+    // Attach remove handlers
+    selectedItemsList.querySelectorAll('.selected-item-remove').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const index = parseInt(e.target.dataset.index);
+        const removedText = selectedExamples[index];
+        selectedExamples.splice(index, 1);
+        renderSelectedItems();
+        // Sync with content script
+        try {
+          await chrome.tabs.sendMessage(tab.id, {
+            action: 'removeSelectedItem',
+            text: removedText
+          });
+        } catch (e) {}
+        // Update session storage
+        const selectedKey = `selectedItems_${tab.id}`;
+        chrome.storage.session.set({ [selectedKey]: selectedExamples });
+      });
+    });
+  }
 
   // Method button handlers (main view)
   mainView.querySelectorAll('.method-btn').forEach(btn => {
@@ -218,11 +482,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     showProgress();
 
     try {
+      // Prepare session rules to pass (these are added immediately, not from storage)
+      const sessionCustomRules = sessionRules.filter(r => !r.saved).map(r => ({
+        id: r.id,
+        description: r.description,
+        enabled: true
+      }));
+
+      // Turn off select mode if active
+      if (isSelectMode) {
+        isSelectMode = false;
+        selectModeBtn.classList.remove('active');
+        selectModeBtn.innerHTML = '<span class="select-icon">&#9758;</span> Click to select items';
+        try {
+          await chrome.tabs.sendMessage(tab.id, { action: 'disableSelectMode' });
+        } catch (e) {}
+      }
+
       const response = await chrome.tabs.sendMessage(tab.id, {
         action: 'cloak',
         mode: currentMode,
         viewportOnly: scope === 'viewport',
-        typesToCloak: typesToCloak
+        typesToCloak: typesToCloak,
+        sessionCustomRules: sessionCustomRules,
+        selectedExamples: selectedExamples
       });
 
       const duration = Math.round(performance.now() - cloakStartTime);
@@ -230,6 +513,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       hideProgress();
       if (response.success) {
         currentLog = response.log || [];
+        // Keep selected items in session storage so they persist across uncloaking
+        // This allows users to cloak again with the same selections
+        const selectedKey = `selectedItems_${tab.id}`;
+        await chrome.storage.session.set({ [selectedKey]: selectedExamples });
         // Fetch usage stats after cloaking
         let usageStats = null;
         try {
@@ -242,13 +529,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         showResults(duration, usageStats);
       } else {
         mainView.classList.remove('hidden');
-        showStatus(response.message || 'Failed', 'error');
+        console.error('Cloak failed:', response);
+        showStatus(response.message || 'Cloak failed - check console for details', 'error');
         resetButton();
       }
     } catch (error) {
       hideProgress();
       mainView.classList.remove('hidden');
-      showStatus('Reload page and try again', 'error');
+      console.error('Cloak error:', error);
+      // Show more detailed error message
+      let errorMsg = error.message || 'Unknown error';
+      if (errorMsg.includes('Receiving end does not exist')) {
+        errorMsg = 'Content script not loaded. Reload page.';
+      } else if (errorMsg.includes('Cannot access')) {
+        errorMsg = 'Cannot access this page type.';
+      }
+      showStatus(errorMsg, 'error');
       resetButton();
     }
   });
@@ -275,7 +571,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       username: 'usernames', gitUsername: 'usernames',
       address: 'addresses', place: 'addresses',
       ssn: 'ids', creditCard: 'financial',
-      ipAddress: 'ids', dateOfBirth: 'dates'
+      ipAddress: 'ids', dateOfBirth: 'dates',
+      custom: 'custom', selected: 'selected'
     };
     return map[type] || 'other';
   }
@@ -368,7 +665,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       { key: 'addresses', label: 'Addr', types: ['address', 'place'] },
       { key: 'financial', label: 'Card', types: ['creditCard'] },
       { key: 'ids', label: 'IDs', types: ['ssn', 'ipAddress'] },
-      { key: 'dates', label: 'Dates', types: ['dateOfBirth'] }
+      { key: 'dates', label: 'Dates', types: ['dateOfBirth'] },
+      { key: 'custom', label: 'Custom', types: ['custom'] },
+      { key: 'selected', label: 'Selected', types: ['selected'] }
     ];
 
     const counts = {};
@@ -415,7 +714,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const map = {
       name: 'name', firstName: 'name', company: 'org', email: 'email',
       phone: 'phone', username: 'user', gitUsername: 'user',
-      ssn: 'ssn', creditCard: 'card', ipAddress: 'ip', address: 'addr'
+      ssn: 'ssn', creditCard: 'card', ipAddress: 'ip', address: 'addr',
+      custom: 'rule', selected: 'pick'
     };
     return map[type] || type;
   }
